@@ -1,89 +1,59 @@
 using MassTransit;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
 using PaymentMessaging.Contracts.Messaging;
-using UserService.Application.Abstractions;
-using UserService.Domain;
-using UserService.Domain.Shared;
 using UserService.Domain.Shared.Payment;
-using UserService.Domain.User;
 using UserService.Infrastructure.DbContexts;
-using static System.String;
 
 namespace UserService.Infrastructure.Consumers;
 
-public class ProductWasBoughtConsumer : IConsumer<ProductWasBoughtEvent>
+public class ProductWasBoughtConsumer(
+    AuthDbContext db,
+    ILogger<ProductWasBoughtConsumer> logger,
+    Products products) : IConsumer<ProductWasBoughtEvent>
 {
-    private readonly AuthDbContext _dbContext;
-    private readonly ILogger<ProductWasBoughtConsumer> _logger;
-    private readonly UserManager<User> _userManager;
-    private readonly Products _products;
-    private readonly IUnitOfWork _unitOfWork;
+    public Task Consume(ConsumeContext<ProductWasBoughtEvent> context) =>
+        ApplyAsync(context.Message, context.CancellationToken);
 
-    public ProductWasBoughtConsumer(
-        AuthDbContext dbContext,
-        ILogger<ProductWasBoughtConsumer> logger, 
-        UserManager<User> userManager,
-        Products products,
-        IUnitOfWork unitOfWork)
+    internal async Task ApplyAsync(ProductWasBoughtEvent purchase, CancellationToken ct)
     {
-        _dbContext = dbContext;
-        _logger = logger;
-        _userManager = userManager;
-        _products = products;
-        _unitOfWork = unitOfWork;
-    }
-    
-    public async Task Consume(ConsumeContext<ProductWasBoughtEvent> context)
-    {
-        var processedEvent = ProcessedEvent.Create(context.Message.Id, DateTime.UtcNow);
+        if (purchase.Id == Guid.Empty || purchase.UserId == Guid.Empty)
+            throw new InvalidOperationException("Missing purchase or user ID");
 
-        if (processedEvent.IsFailure)
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+        // Дубль — только конфликт ID покупки. Любая другая ошибка должна дойти до MassTransit.
+        var inserted = await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO processed_events (id, created_at)
+            VALUES ({purchase.Id}, {DateTime.UtcNow})
+            ON CONFLICT (id) DO NOTHING
+            """, ct);
+
+        if (inserted == 0)
         {
-            _logger.LogCritical(Join(", ", processedEvent.Error.Select(e => $"{e.Code}: {e.Message}")));
+            logger.LogInformation("Покупка {Id} уже обработана", purchase.Id);
             return;
         }
-        
-        var user = await _userManager.FindByIdAsync(context.Message.UserId.ToString());
 
-        if (user is null)
-        {
-            _logger.LogCritical("User {id} not found", $"{context.Message.UserId}");
-            return;
-        }
-        
-        var productData = _products.Data.FirstOrDefault(x => x.ProductId == context.Message.ProductId);
+        var product = products.Data.SingleOrDefault(p => p.ProductId == purchase.ProductId)
+            ?? throw new InvalidOperationException($"Unknown product {purchase.ProductId}");
+        if (product.Amount < 0 || product.Months < 0 || (product.Amount == 0 && product.Months == 0))
+            throw new InvalidOperationException($"Invalid product {purchase.ProductId}");
 
-        if (productData is null)
-        {
-            _logger.LogCritical("ProductData with id {id} not found", $"{context.Message.ProductId}");
-            return;
-        }
-        
-        try
-        {
-            _dbContext.ProcessedEvents.Add(processedEvent.Value);
-            
-            user.UserAccess.TopUpBalance(productData.Amount);
+        // Две разные покупки одного пользователя должны сложиться, даже если пришли одновременно.
+        await db.Database.ExecuteSqlAsync($"SELECT id FROM users WHERE id = {purchase.UserId} FOR UPDATE", ct);
+        var user = await db.Users.SingleOrDefaultAsync(u => u.Id == purchase.UserId, ct)
+            ?? throw new InvalidOperationException($"Unknown user {purchase.UserId}");
 
-            if (productData.Months > 0)
-            {
-                var subscribeResult = user.UserAccess.Subscribe(productData.Months);
-        
-                if (subscribeResult.IsFailure)
-                {
-                    _logger.LogCritical($"{subscribeResult.Error.Code}: {subscribeResult.Error.Message}");
-                    return;
-                }
-            }
-
-            await _unitOfWork.SaveChanges(context.CancellationToken);
-        }
-        catch (DbUpdateException)
+        user.UserAccess.TopUpBalance(product.Amount);
+        if (product.Months > 0)
         {
-            _logger.LogWarning("Event {id} already processed", $"{context.Message.Id}");
+            var subscription = user.UserAccess.Subscribe(product.Months);
+            if (subscription.IsFailure)
+                throw new InvalidOperationException(subscription.Error.Message);
         }
+
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
     }
 }

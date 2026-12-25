@@ -25,18 +25,17 @@ public static class ApiExtensions
 
     private static int GetStatusCode(ErrorList errors)
     {
-        var statusCode = errors.Count() > 1 
-            ? StatusCodes.Status500InternalServerError
-            : errors.First().ErrorType switch
-            {
-                ErrorType.Validation => StatusCodes.Status400BadRequest,
-                ErrorType.Required => StatusCodes.Status400BadRequest,
-                ErrorType.NotFound => StatusCodes.Status404NotFound,
-                ErrorType.Conflict => StatusCodes.Status409Conflict,
-                ErrorType.Failure => StatusCodes.Status500InternalServerError,
-                _ => StatusCodes.Status500InternalServerError
-            };
-        
-        return statusCode;
+        if (errors.All(error => error.ErrorType is ErrorType.Validation or ErrorType.Required))
+            return StatusCodes.Status400BadRequest;
+
+        if (errors.Count() > 1)
+            return StatusCodes.Status500InternalServerError;
+
+        return errors.First().ErrorType switch
+        {
+            ErrorType.NotFound => StatusCodes.Status404NotFound,
+            ErrorType.Conflict => StatusCodes.Status409Conflict,
+            _ => StatusCodes.Status500InternalServerError
+        };
     }
 }

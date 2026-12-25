@@ -1,8 +1,6 @@
 namespace PaymentService.Models.YandexKassa;
 
-public record CatchNotificationRequest
-{
-    public string Type;
-    public string Event;
-    public PaymentObject Object;
-}
+public sealed record CatchNotificationRequest(
+    string? Type, string? Event, NotificationObject? Object);
+
+public sealed record NotificationObject(string? Id);

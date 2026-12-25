@@ -36,17 +36,21 @@ public class CreateCollationHandler : ICommandHandler<CreateCollationCommand, Re
         CreateCollationCommand command,
         CancellationToken cancellationToken = default)
     {
-        using var transaction = await _unitOfWork.BeginTransaction(cancellationToken);
-        
         var file1Cells = _fileProvider.GetCollationRows(command.Stream1);
-
-        if (file1Cells.IsFailure)
-            return file1Cells.Error;
-        
         var file2Cells = _fileProvider.GetCollationRows(command.Stream2, true);
-        
-        if (file2Cells.IsFailure)
-            return file2Cells.Error;
+
+        if (file1Cells.IsFailure || file2Cells.IsFailure)
+        {
+            var errors = new List<Error>();
+            
+            if (file1Cells.IsFailure)
+                errors.AddRange(FileErrors(1, file1Cells.Error));
+            
+            if (file2Cells.IsFailure)
+                errors.AddRange(FileErrors(2, file2Cells.Error));
+            
+            return (ErrorList)errors;
+        }
         
         var collationResult = Collation
             .Create(command.UserId, command.Act1Name, command.Act2Name, file1Cells.Value.ToList(), file2Cells.Value.ToList());
@@ -54,6 +58,7 @@ public class CreateCollationHandler : ICommandHandler<CreateCollationCommand, Re
         if (collationResult.IsFailure)
             return collationResult.Error;
 
+        using var transaction = await _unitOfWork.BeginTransaction(cancellationToken);
         try
         {
             _appRepository.AddCollation(collationResult.Value);
@@ -83,6 +88,11 @@ public class CreateCollationHandler : ICommandHandler<CreateCollationCommand, Re
                 $"Unable to create collation: {ex.Message}");
         }
     }
+
+    private static IEnumerable<Error> FileErrors(int number, ErrorList errors) =>
+        errors.Select(error => error.ErrorType == ErrorType.Validation
+            ? Error.Validation(error.Code, $"Акт {number} · {error.Message}", error.InvalidField)
+            : error);
 
     private CollationDto GetResult(Collation collation)
     {

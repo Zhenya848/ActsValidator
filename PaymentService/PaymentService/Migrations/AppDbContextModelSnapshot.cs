@@ -28,16 +28,39 @@ namespace PaymentService.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<decimal?>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<bool?>("IsTest")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_test");
+
+                    b.Property<DateTime?>("NextCheckAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_check_at");
 
                     b.Property<string>("ProductId")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("product_id");
 
+                    b.Property<int?>("ShopId")
+                        .HasColumnType("integer")
+                        .HasColumnName("shop_id");
+
                     b.Property<string>("Status")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("status");
@@ -51,11 +74,25 @@ namespace PaymentService.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
 
+                    b.Property<string>("YooKassaPaymentId")
+                        .IsConcurrencyToken()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("yoo_kassa_payment_id");
+
                     b.HasKey("Id")
                         .HasName("pk_payment_sessions");
 
+                    b.HasIndex("NextCheckAt")
+                        .HasDatabaseName("ix_payment_sessions_next_check_at")
+                        .HasFilter("next_check_at IS NOT NULL");
+
                     b.HasIndex("ProductId")
                         .HasDatabaseName("ix_payment_sessions_product_id");
+
+                    b.HasIndex("YooKassaPaymentId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_payment_sessions_yoo_kassa_payment_id");
 
                     b.ToTable("payment_sessions", (string)null);
                 });
@@ -65,6 +102,10 @@ namespace PaymentService.Migrations
                     b.Property<string>("Id")
                         .HasColumnType("text")
                         .HasColumnName("id");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
 
                     b.Property<int>("Price")
                         .HasColumnType("integer")
@@ -202,7 +243,7 @@ namespace PaymentService.Migrations
                     b.HasOne("PaymentService.Models.Product", "Product")
                         .WithMany()
                         .HasForeignKey("ProductId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_payment_sessions_products_product_id");
 

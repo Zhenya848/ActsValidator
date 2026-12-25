@@ -46,6 +46,7 @@
     </ItemGroup>
 
     <ItemGroup>
+      <InternalsVisibleTo Include="PaymentService.Tests" />
       <ProjectReference Include="..\PaymentMessaging.Contracts\PaymentMessaging.Contracts.csproj" />
     </ItemGroup>
 

@@ -102,13 +102,9 @@ public static class Inject
                 
                 cfg.ReceiveEndpoint("product-was-bought", e =>
                 {
+                    e.UseMessageRetry(r => r.Exponential(5, TimeSpan.FromSeconds(1),
+                        TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(10)));
                     e.ConfigureConsumer<ProductWasBoughtConsumer>(context);
-                    
-                    e.UseMessageRetry(r => 
-                    {
-                        r.Interval(3, TimeSpan.FromSeconds(5));
-                        r.Exponential(5, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(10));
-                    });
                 });
             });
         });

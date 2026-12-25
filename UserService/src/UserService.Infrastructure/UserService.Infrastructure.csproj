@@ -27,6 +27,7 @@
     </ItemGroup>
 
     <ItemGroup>
+      <InternalsVisibleTo Include="UserService.Tests" />
       <ProjectReference Include="..\PaymentMessaging.Contracts\PaymentMessaging.Contracts.csproj" />
       <ProjectReference Include="..\UserService.Presentation\UserService.Presentation.csproj" />
     </ItemGroup>

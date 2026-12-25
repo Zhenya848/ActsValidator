@@ -13,16 +13,15 @@ using PaymentService.Abstractions;
 using PaymentService.Authorization;
 using PaymentService.DbContexts;
 using PaymentService.EmailSender;
-using PaymentService.Models.Shared;
+using PaymentService.Hosts;
 using PaymentService.Options;
-using PaymentService.Outbox;
 using PaymentService.Providers;
 using PaymentService.Providers.MyTax;
 using PaymentService.Providers.MyTax.Abstractions;
 using PaymentService.Providers.MyTax.Stores;
-using PaymentService.ReceiptSendingJob;
+using PaymentService.Providers.YooKassa;
 using PaymentService.Seeding;
-using Quartz;
+using PaymentService.Services;
 using Serilog;
 using Serilog.Events;
 
@@ -40,22 +39,19 @@ public static class Inject
         services.Configure<MessageBrokerOptions>(
             configuration.GetSection(MessageBrokerOptions.MessageBroker));
         
-        services.Configure<YandexKassaOptions>(
-            configuration.GetSection(YandexKassaOptions.YANDEX));
+        services.AddYooKassa(configuration);
+        services.AddScoped<PaymentProcessor>();
         
         services.Configure<TaxAuthOptions>(
             configuration.GetSection(TaxAuthOptions.TaxAuth));
 
         services.AddOptions<MailOptions>();
         services.AddOptions<MessageBrokerOptions>();
-        services.AddOptions<YandexKassaOptions>();
         services.AddOptions<TaxAuthOptions>();
         
         services.AddHttpContextAccessor();
         
         services.AddScoped<AppDbContext>();
-        services.AddScoped<ProcessOutboxMessagesService>();
-        services.AddScoped<ProcessReceiptsSendingService>();
         
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         
@@ -111,21 +107,6 @@ public static class Inject
             services.AddControllers();
         });
 
-        services.AddQuartz(c =>
-        {
-            var outboxJobKey = new JobKey(nameof(ProcessOutboxMessagesJob));
-
-            c.AddJob<ProcessOutboxMessagesJob>(outboxJobKey)
-                .AddTrigger(t => t.ForJob(outboxJobKey)
-                    .WithSimpleSchedule(s => s.WithIntervalInSeconds(3).RepeatForever()));
-            
-            var receiptsSendingJobKey = new JobKey(nameof(ProcessReceiptsSendingJob));
-
-            c.AddJob<ProcessReceiptsSendingJob>(receiptsSendingJobKey)
-                .AddTrigger(t => t.ForJob(receiptsSendingJobKey)
-                    .WithSimpleSchedule(s => s.WithIntervalInSeconds(10).RepeatForever()));
-        });
-        
         string indexFormat =
             $"{Assembly.GetExecutingAssembly().GetName().Name?.ToLower().Replace(".", "-")}-{DateTime.UtcNow:yyyy-MM-dd}";
 
@@ -160,7 +141,7 @@ public static class Inject
                 .AddProcessInstrumentation()
                 .AddPrometheusExporter());
 
-        services.AddQuartzHostedService(o => { o.WaitForJobsToComplete = true; });
+        services.AddBackgroundJobs();
         
         return services;
     }

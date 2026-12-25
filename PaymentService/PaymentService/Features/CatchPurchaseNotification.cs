@@ -1,16 +1,10 @@
-using System.Text.Json;
-using MassTransit;
 using Microsoft.EntityFrameworkCore;
-using PaymentMessaging.Contracts.Messaging;
 using PaymentService.Abstractions;
 using PaymentService.DbContexts;
-using PaymentService.Extensions;
-using PaymentService.Models;
-using PaymentService.Models.Shared;
-using PaymentService.Models.Shared.ValueObjects.Id;
-using PaymentService.Models.ValueObjects;
 using PaymentService.Models.YandexKassa;
-using PaymentService.Outbox;
+using PaymentService.Providers.YooKassa;
+using PaymentService.Services;
+using Status = PaymentService.Models.ValueObjects.PaymentSessionStatus;
 
 namespace PaymentService.Features;
 
@@ -22,69 +16,57 @@ public class CatchPurchaseNotification
         {
             app.MapPost("api/Payments/notification", Handler);
         }
-        
-        private static async Task<IResult> Handler(
-            object request,
-            AppDbContext dbContext,
-            IUnitOfWork unitOfWork,
-            IPublishEndpoint publishEndpoint,
-            CancellationToken cancellationToken = default)
-        {
-            var requestResult = request.ConvertObjectToType<CatchNotificationRequest>();
+    }
 
-            if (requestResult.IsFailure)
-                return requestResult.Error.ToIResultResponse();
-            
-            var paymentDataRequest = requestResult.Value.Object;
-            
-            if (paymentDataRequest.Metadata.TryGetValue("paymentSessionId", out var paymentSessionIdStr) == false)
-                return Errors.General.ValueIsRequired("paymentSessionId").ToIResultResponse();
-
-            if (Guid.TryParse(paymentSessionIdStr, out var paymentSessionId) == false)
-                return Errors.General.ValueIsInvalid("paymentSessionId").ToIResultResponse();
-            
-            await dbContext.Database.ExecuteSqlAsync(
-                $"SELECT * FROM payment_sessions WHERE Id = {paymentSessionId} FOR UPDATE NOWAIT",  
-                cancellationToken);
-
-            var paymentSession = await dbContext.PaymentSessions
-                .Include(p => p.Product)
-                .FirstOrDefaultAsync(i => i.Id == paymentSessionId, cancellationToken);
-            
-            if (paymentSession is null || paymentSession.Status != PaymentSessionStatus.Created)
-                return Errors.General.NotFound(paymentSessionId).ToIResultResponse();
-            
-            var amount = int.Parse(paymentDataRequest.Amount.Value.Split('.')[0]);
-            
-            if (amount != paymentSession.Product.Price)
-                return Error.Conflict("amount.not.match", "Сумма заказа и цена продукта не сходятся").ToIResultResponse();
-
-            var userBoughtEvent = new ProductWasBoughtEvent(
-                Guid.NewGuid(), paymentSession.UserId, paymentSession.Product.Id);
-
-            var outboxMessage = new OutboxMessage(
-                OutboxMessageId.AddNewId(),
-                typeof(ProductWasBoughtEvent).AssemblyQualifiedName!,
-                JsonSerializer.Serialize(userBoughtEvent),
-                DateTime.UtcNow);
-
-            var receipt = Receipt.Create(
-                amount, 
-                paymentDataRequest.Amount.Currency,
-                paymentSession.UserEmail,
-                DateTime.UtcNow);
-            
-            if (receipt.IsFailure)
-                return receipt.Error.ToIResultResponse();
-            
-            dbContext.OutboxMessages.Add(outboxMessage);
-            dbContext.Receipts.Add(receipt.Value);
-            
-            paymentSession.Pending();
-            
-            await unitOfWork.SaveChanges(CancellationToken.None);
-            
+    internal static async Task<IResult> Handler(
+        CatchNotificationRequest request,
+        AppDbContext db,
+        PaymentProcessor processor,
+        ILogger<CatchPurchaseNotification> logger,
+        CancellationToken ct)
+    {
+        if (request.Type != "notification" || request.Event is not ("payment.succeeded" or "payment.canceled"))
             return Results.Ok();
+
+        var id = request.Object?.Id;
+
+        if (string.IsNullOrWhiteSpace(id) || id.Length > 100)
+            return Results.BadRequest();
+
+        var session = await db.PaymentSessions.AsNoTracking()
+            .SingleOrDefaultAsync(p => p.YooKassaPaymentId == id, ct);
+
+        if (session is null)
+        {
+            logger.LogWarning("Нет сессии для платежа {Id}", id);
+            return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+
+        if (session.Status is Status.Completed or Status.Failed or Status.RequiresReview)
+            return Results.Ok();
+
+        var expected = request.Event == "payment.succeeded"
+            ? YooKassaPaymentStatus.Succeeded
+            : YooKassaPaymentStatus.Canceled;
+
+        try
+        {
+            var result = await processor.VerifyAsync(session, ct, expected);
+            if (result.IsFailure)
+            {
+                logger.LogError("Не удалось проверить платёж {Id}. {Code}: {Message}",
+                    id, result.Error.Code, result.Error.Message);
+                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
+
+            return result.Value == Status.Pending
+                ? Results.StatusCode(StatusCodes.Status503ServiceUnavailable)
+                : Results.Ok();
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogError(ex, "Ошибка обработки платежа {Id}", id);
+            return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
     }
 }
