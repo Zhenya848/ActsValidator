@@ -7,6 +7,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PaymentService", "PaymentSe
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PaymentMessaging.Contracts", "PaymentMessaging.Contracts\PaymentMessaging.Contracts.csproj", "{62FF0A97-249E-4CFB-B32C-ED728D51AEFD}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PaymentService.Tests", "..\tests\PaymentService.Tests\PaymentService.Tests.csproj", "{D3C7FBE3-27EC-4CC4-9384-086C9738D58D}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -24,5 +28,12 @@ Global
 		{62FF0A97-249E-4CFB-B32C-ED728D51AEFD}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{62FF0A97-249E-4CFB-B32C-ED728D51AEFD}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{62FF0A97-249E-4CFB-B32C-ED728D51AEFD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D3C7FBE3-27EC-4CC4-9384-086C9738D58D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D3C7FBE3-27EC-4CC4-9384-086C9738D58D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D3C7FBE3-27EC-4CC4-9384-086C9738D58D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D3C7FBE3-27EC-4CC4-9384-086C9738D58D}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{D3C7FBE3-27EC-4CC4-9384-086C9738D58D} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal

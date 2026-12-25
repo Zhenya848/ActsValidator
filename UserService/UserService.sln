@@ -19,6 +19,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "UserService.Contracts", "sr
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "UserService.Implementation", "src\UserService.Implementation\UserService.Implementation.csproj", "{7C2E5B04-D9C0-40DE-B129-84B61A6B1F29}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "UserService.Tests", "..\tests\UserService.Tests\UserService.Tests.csproj", "{A1153AE1-C303-40B3-A6C1-FC91CABF4E3E}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -60,5 +64,12 @@ Global
 		{7C2E5B04-D9C0-40DE-B129-84B61A6B1F29}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{7C2E5B04-D9C0-40DE-B129-84B61A6B1F29}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{7C2E5B04-D9C0-40DE-B129-84B61A6B1F29}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A1153AE1-C303-40B3-A6C1-FC91CABF4E3E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A1153AE1-C303-40B3-A6C1-FC91CABF4E3E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A1153AE1-C303-40B3-A6C1-FC91CABF4E3E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A1153AE1-C303-40B3-A6C1-FC91CABF4E3E}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{A1153AE1-C303-40B3-A6C1-FC91CABF4E3E} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal

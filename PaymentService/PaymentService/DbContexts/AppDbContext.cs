@@ -17,7 +17,6 @@ public class AppDbContext(IConfiguration configuration, ILoggerFactory loggerFac
         optionsBuilder.UseNpgsql(configuration.GetConnectionString("Database"));
         optionsBuilder.UseSnakeCaseNamingConvention();
         optionsBuilder.UseLoggerFactory(loggerFactory);
-        optionsBuilder.EnableSensitiveDataLogging();
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>

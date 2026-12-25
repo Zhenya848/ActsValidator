@@ -13,6 +13,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ActsValidator.Infrastructur
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ActsValidator.Presentation", "src\ActsValidator.Presentation\ActsValidator.Presentation.csproj", "{69919A6F-8004-4F15-AC28-26ED9D7E8381}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ActsValidator.Tests", "tests\ActsValidator.Tests\ActsValidator.Tests.csproj", "{55E5CEEF-CDFD-4CB3-A42A-BBCFFFDBC406}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -42,5 +44,9 @@ Global
 		{69919A6F-8004-4F15-AC28-26ED9D7E8381}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{69919A6F-8004-4F15-AC28-26ED9D7E8381}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{69919A6F-8004-4F15-AC28-26ED9D7E8381}.Release|Any CPU.Build.0 = Release|Any CPU
+		{55E5CEEF-CDFD-4CB3-A42A-BBCFFFDBC406}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{55E5CEEF-CDFD-4CB3-A42A-BBCFFFDBC406}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{55E5CEEF-CDFD-4CB3-A42A-BBCFFFDBC406}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{55E5CEEF-CDFD-4CB3-A42A-BBCFFFDBC406}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

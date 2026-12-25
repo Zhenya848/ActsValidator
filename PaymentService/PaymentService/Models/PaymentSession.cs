@@ -3,19 +3,25 @@ using CSharpFunctionalExtensions;
 using PaymentService.Models.Shared;
 using PaymentService.Models.Shared.ValueObjects.Id;
 using PaymentService.Models.ValueObjects;
-using PaymentService.Models.Shared;
 
 namespace PaymentService.Models;
 
 public class PaymentSession : Shared.Entity<PaymentSessionId>
 {
     public Guid UserId { get; init; }
-    public string UserEmail { get; init; }
-    
-    public Product Product { get; init; }
-    public string ProductId { get; init; }
+    public string UserEmail { get; init; } = null!;
+
+    public Product Product { get; init; } = null!;
+    public string ProductId { get; init; } = null!;
     public PaymentSessionStatus Status { get; private set; } = PaymentSessionStatus.Created;
     public DateTime CreatedAt { get; init; }
+    
+    public decimal? Amount { get; private init; }
+    public string? Currency { get; private init; }
+    public int? ShopId { get; private init; }
+    public bool? IsTest { get; private init; }
+    public string? YooKassaPaymentId { get; private set; }
+    public DateTime? NextCheckAt { get; private set; }
 
     private PaymentSession(PaymentSessionId id) :  base(id)
     {
@@ -35,7 +41,10 @@ public class PaymentSession : Shared.Entity<PaymentSessionId>
         Guid userId, 
         string userEmail,
         string productId,
-        DateTime createdAt)
+        DateTime createdAt,
+        decimal amount,
+        int shopId,
+        bool isTest)
     {
         if (MailAddress.TryCreate(userEmail, out _) == false)
             return Errors.General.ValueIsInvalid(nameof(userEmail));
@@ -46,10 +55,31 @@ public class PaymentSession : Shared.Entity<PaymentSessionId>
         if (createdAt < DateTime.UtcNow.AddMinutes(-5))
             return Errors.General.ValueIsInvalid(nameof(createdAt));
         
-        return new PaymentSession(id, userId, userEmail, productId, createdAt);
+        if (amount <= 0m || decimal.Round(amount, 2) != amount)
+            return Errors.General.ValueIsInvalid("amount");
+
+        if (shopId <= 0)
+            return Errors.General.ValueIsInvalid("shopId");
+
+        return new PaymentSession(id, userId, userEmail, productId, createdAt)
+        {
+            Amount = amount,
+            Currency = "RUB",
+            ShopId = shopId,
+            IsTest = isTest,
+            NextCheckAt = createdAt.AddMinutes(2)
+        };
     }
     
-    public void Pending() => Status = PaymentSessionStatus.Pending;
-    public void Failed() => Status = PaymentSessionStatus.Failed;
-    public void Completed() => Status = PaymentSessionStatus.Completed;
+    public void BindPayment(string paymentId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(paymentId);
+        
+        if (Status != PaymentSessionStatus.Created || YooKassaPaymentId is not null)
+            throw new InvalidOperationException("Payment already assigned or session closed");
+
+        YooKassaPaymentId = paymentId;
+        Status = PaymentSessionStatus.Pending;
+        NextCheckAt = DateTime.UtcNow.AddMinutes(5);
+    }
 }

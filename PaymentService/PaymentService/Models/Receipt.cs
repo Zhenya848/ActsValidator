@@ -37,6 +37,7 @@ public class Receipt : Shared.Entity<ReceiptId>
     } 
 
     public static Result<Receipt, Error> Create(
+        ReceiptId id,
         decimal amount, 
         string currency, 
         string customerEmail,
@@ -54,6 +55,6 @@ public class Receipt : Shared.Entity<ReceiptId>
         if (occurredOn > DateTime.UtcNow)
             return Errors.General.ValueIsInvalid("occurred on");
         
-        return new Receipt(ReceiptId.AddNewId(), amount, currency, customerEmail, occurredOn);
+        return new Receipt(id, amount, currency, customerEmail, occurredOn);
     }
 }

@@ -1,4 +1,4 @@
-using MassTransit;
+using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using PaymentService.Abstractions;
@@ -7,17 +7,16 @@ using PaymentService.Extensions;
 using PaymentService.Models;
 using PaymentService.Models.Shared;
 using PaymentService.Models.Shared.ValueObjects.Id;
+using PaymentService.Models.ValueObjects;
 using PaymentService.Options;
-using Yandex.Checkout.V3;
-using Error = PaymentService.Models.Shared.Error;
-
+using PaymentService.Services;
 
 namespace PaymentService.Features;
 
 public class CreatePayment
 {
-    private record CreatePaymentRequest(string ProductId);
-    
+    internal sealed record CreatePaymentRequest(string ProductId);
+
     public sealed class Endpoint : IEndpoint
     {
         public void MapEndpoint(IEndpointRouteBuilder app)
@@ -26,89 +25,67 @@ public class CreatePayment
         }
     }
 
-    private static async Task<IResult> Handler(
-        CreatePaymentRequest request, 
-        IHttpContextAccessor httpContextAccessor,
-        IPublishEndpoint publishEndpoint,
+    internal static async Task<IResult> Handler(
+        CreatePaymentRequest request,
+        ClaimsPrincipal user,
+        AppDbContext db,
+        PaymentProcessor processor,
         IOptions<YandexKassaOptions> options,
         ILogger<CreatePayment> logger,
-        IUnitOfWork unitOfWork,
-        AppDbContext dbContext,
-        CancellationToken cancellationToken = default)
+        CancellationToken ct)
     {
-        var userId = httpContextAccessor.HttpContext?.User.GetUserId();
-        
-        if (userId is null)
+        if (user.Identity?.IsAuthenticated != true || user.GetUserId() is not Guid userId)
             return Results.Unauthorized();
-        
-        var userEmail = httpContextAccessor.HttpContext?.User.GetUserEmail();
-        
-        if (userEmail is null) 
-            return Errors.User.NotVerified().ToIResultResponse();
-        
-        var userEmailVerified = httpContextAccessor.HttpContext?.User.GetUserEmailVerifiedRequired();
 
-        if (bool.TryParse(userEmailVerified, out var userEmailVerifiedResult) && userEmailVerifiedResult == false)
+        var email = user.GetUserEmail();
+
+        if (string.IsNullOrWhiteSpace(email) ||
+            !bool.TryParse(user.GetUserEmailVerified(), out var verified) || !verified)
             return Errors.User.NotVerified().ToIResultResponse();
-        
-        var product = await dbContext.Products
-            .FirstOrDefaultAsync(i => i.Id == request.ProductId, cancellationToken);
+
+        if (string.IsNullOrWhiteSpace(request.ProductId))
+            return Errors.General.ValueIsRequired("productId").ToIResultResponse();
+
+        var product = await db.Products.AsNoTracking()
+            .SingleOrDefaultAsync(p => p.Id == request.ProductId && p.IsActive, ct);
 
         if (product is null)
-            return Error.NotFound("product.not.found", $"product {request.ProductId} not found").ToIResultResponse();
-        
-        var paymentSessionResult = PaymentSession
-            .Create(PaymentSessionId.AddNewId(), userId.Value, userEmail, product.Id, DateTime.UtcNow);
-        
-        if (paymentSessionResult.IsFailure)
-            return paymentSessionResult.Error.ToIResultResponse();
-        
-        var paymentSession = paymentSessionResult.Value;
-        
-        using var transaction = await unitOfWork.BeginTransaction(cancellationToken);
+            return Error.NotFound("product.not.found", "Тариф не найден").ToIResultResponse();
 
-        var createResult = dbContext.PaymentSessions.Add(paymentSession);
-        await dbContext.SaveChangesAsync(cancellationToken);
-        
+        var result = PaymentSession.Create(PaymentSessionId.AddNewId(), userId, email,
+            product.Id, DateTime.UtcNow, product.Price, options.Value.ShopId, options.Value.IsTest);
+
+        if (result.IsFailure)
+            return result.Error.ToIResultResponse();
+
+        var session = result.Value;
+
+        db.PaymentSessions.Add(session);
+        await db.SaveChangesAsync(ct);
+
         try
         {
-            var client = new Yandex.Checkout.V3.Client(
-                shopId: options.Value.ShopId.ToString(),
-                secretKey: options.Value.SecretKey);
-
-            AsyncClient asyncClient = client.MakeAsync();
-
-            var newPayment = new NewPayment
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            var creation = await processor.CreateAsync(session, timeout.Token);
+            if (creation.IsFailure)
             {
-                Amount = new Amount { Value = product.Price, Currency = "RUB" },
-                Confirmation = new Confirmation
-                {
-                    Type = ConfirmationType.Redirect,
-                    ReturnUrl = "https://express-sverka.ru/"
-                },
-                Metadata = new Dictionary<string, string>()
-                {
-                    {"paymentSessionId", createResult.Entity.Id.Value.ToString()}
-                },
-                Capture = true
-            };
-            Payment payment = await asyncClient.CreatePaymentAsync(
-                newPayment,
-                Guid.NewGuid().ToString(),
-                cancellationToken);
+                logger.LogError("Не удалось создать платёж для сессии {SessionId}. {Code}: {Message}",
+                    session.Id.Value, creation.Error.Code, creation.Error.Message);
+                return creation.Error.ToIResultResponse();
+            }
 
-            string url = payment.Confirmation.ConfirmationUrl;
-            
-            transaction.Commit();
+            if (!string.IsNullOrWhiteSpace(creation.Value.Url))
+                return Results.Ok(Envelope.Ok(creation.Value.Url));
 
-            return Results.Ok(Envelope.Ok(url));
+            if (creation.Value.Status == PaymentSessionStatus.Failed)
+                return Error.Conflict("payment.canceled", "Платёж отменён").ToIResultResponse();
         }
         catch (Exception ex)
         {
-            logger.LogError("Ошибка при создании платежа: " + ex.Message);
-            transaction.Rollback();
-
-            return Error.Failure("payment.is.failure", "Произошла ошибка при создании платежа").ToIResultResponse();
+            logger.LogError(ex, "Не удалось создать или привязать платёж {SessionId}", session.Id.Value);
         }
+
+        return Error.Failure("payment.status.unknown",
+            "Не удалось подтвердить создание платежа. Не повторяйте оплату сразу.").ToIResultResponse();
     }
 }

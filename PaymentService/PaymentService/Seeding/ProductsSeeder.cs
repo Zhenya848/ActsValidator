@@ -37,7 +37,7 @@ public class ProductsSeeder(
         foreach (var existProduct in existProducts)
         {
             if (productsDict.TryGetValue(existProduct.Id, out var product) == false)
-                dbContext.Products.Remove(existProduct);
+                existProduct.Archive();
             else
             {
                 existProduct.Update(product.Price);

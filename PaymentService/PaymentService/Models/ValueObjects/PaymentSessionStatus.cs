@@ -5,5 +5,6 @@ public enum PaymentSessionStatus
     Created,
     Failed,
     Pending,
-    Completed
+    Completed,
+    RequiresReview
 }

@@ -15,9 +15,16 @@ public class PaymentSessionConfiguration : IEntityTypeConfiguration<PaymentSessi
         builder.HasKey(i => i.Id);
         
         builder.Property(ui => ui.UserId).IsRequired();
-        builder.HasOne(p => p.Product).WithMany().HasForeignKey(i => i.ProductId);
+        builder.HasOne(p => p.Product).WithMany().HasForeignKey(i => i.ProductId)
+            .OnDelete(DeleteBehavior.Restrict);
         
-        builder.Property(s => s.Status).IsRequired().HasConversion<string>();
+        builder.Property(s => s.Status).IsRequired().HasConversion<string>().IsConcurrencyToken();
         builder.Property(s => s.CreatedAt).IsRequired();
+        builder.Property(s => s.Amount).HasPrecision(18, 2);
+        builder.Property(s => s.Currency).HasMaxLength(3);
+        builder.Property(s => s.YooKassaPaymentId).HasMaxLength(100).IsConcurrencyToken();
+        
+        builder.HasIndex(s => s.YooKassaPaymentId).IsUnique();
+        builder.HasIndex(s => s.NextCheckAt).HasFilter("next_check_at IS NOT NULL");
     }
 }

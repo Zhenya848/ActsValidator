@@ -2,12 +2,13 @@ using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;
 using PaymentService.DbContexts;
+using PaymentService.Outbox;
 using Polly;
 using Polly.Retry;
 using JsonSerializer = System.Text.Json.JsonSerializer;
 using PredicateBuilder = Polly.PredicateBuilder;
 
-namespace PaymentService.Outbox;
+namespace PaymentService.Hosts.Outbox;
 
 public class ProcessOutboxMessagesService
 {
@@ -32,10 +33,10 @@ public class ProcessOutboxMessagesService
             .OrderBy(o => o.OccurredOn)
             .Take(50)
             .ToListAsync(cancellationToken);
-        
+
         if (messages.Count == 0)
             return;
-        
+
         var pipeline = new ResiliencePipelineBuilder()
             .AddRetry(new RetryStrategyOptions()
             {
@@ -46,12 +47,12 @@ public class ProcessOutboxMessagesService
                 OnRetry = retryArgs =>
                 {
                     _logger.LogCritical(retryArgs.Outcome.Exception, "Current attempt: {attempt}", retryArgs.AttemptNumber);
-                    
+
                     return ValueTask.CompletedTask;
                 }
             })
             .Build();
-        
+
         var tasks = messages.Select(m => ProcessMessageAsync(m, pipeline, cancellationToken));
         await Task.WhenAll(tasks);
 
@@ -74,20 +75,20 @@ public class ProcessOutboxMessagesService
         {
             var type = Type.GetType(message.Type)
                 ?? throw new Exception($"Could not find type {message.Type}");
-            
+
             var deserializedMessage = JsonSerializer.Deserialize(message.Payload, type)
                 ?? throw new JsonSerializationException($"Unable to deserialize message {message.Payload}");
-            
-            await pipeline.ExecuteAsync(async token => 
-                await _publishEndpoint.Publish(deserializedMessage, type, token), 
+
+            await pipeline.ExecuteAsync(async token =>
+                await _publishEndpoint.Publish(deserializedMessage, type, token),
                 cancellationToken);
-            
+
             message.ProcessedOn = DateTime.UtcNow;
         }
         catch (Exception ex)
         {
             message.Error = ex.Message;
-            
+
             _logger.LogError(ex, "Error processing message {message}", ex.Message);
         }
     }
