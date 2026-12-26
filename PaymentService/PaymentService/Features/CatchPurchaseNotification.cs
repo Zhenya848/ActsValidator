@@ -52,10 +52,12 @@ public class CatchPurchaseNotification
         try
         {
             var result = await processor.VerifyAsync(session, ct, expected);
+            
             if (result.IsFailure)
             {
                 logger.LogError("Не удалось проверить платёж {Id}. {Code}: {Message}",
                     id, result.Error.Code, result.Error.Message);
+                
                 return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
             }
 

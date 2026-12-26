@@ -28,6 +28,7 @@ public sealed class YooKassaProvider(YK.AsyncClient client, ILogger<YooKassaProv
     private async Task<Result<YooKassaPayment, Error>> SendAsync(Func<Task<YK.Payment>> send)
     {
         YK.Payment payment;
+        
         try
         {
             payment = await send();
