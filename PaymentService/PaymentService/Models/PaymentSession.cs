@@ -71,15 +71,18 @@ public class PaymentSession : Shared.Entity<PaymentSessionId>
         };
     }
     
-    public void BindPayment(string paymentId)
+    public UnitResult<Error> BindPayment(string paymentId)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(paymentId);
-        
+        if (string.IsNullOrWhiteSpace(paymentId))
+            return Errors.General.ValueIsRequired(nameof(paymentId));
+
         if (Status != PaymentSessionStatus.Created || YooKassaPaymentId is not null)
-            throw new InvalidOperationException("Payment already assigned or session closed");
+            return Errors.General.Failure("Payment already assigned or session closed");
 
         YooKassaPaymentId = paymentId;
         Status = PaymentSessionStatus.Pending;
         NextCheckAt = DateTime.UtcNow.AddMinutes(5);
+
+        return Result.Success<Error>();
     }
 }

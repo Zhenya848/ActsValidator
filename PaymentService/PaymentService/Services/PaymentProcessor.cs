@@ -40,9 +40,9 @@ public sealed class PaymentProcessor(
             return await ReviewCreationAsync(session, "Истёк срок повтора создания платежа", ct);
 
         var result = await provider.CreatePaymentAsync(session.Id.Value, amount, session.Currency, ReturnUrl, ct);
+        
         if (result.IsFailure)
         {
-            // При неизвестном результате сохраняем Created для повтора с тем же ключом.
             if (result.Error.ErrorType == ErrorType.Validation)
                 return await ReviewCreationAsync(session, result.Error.Message, ct);
 
@@ -50,7 +50,11 @@ public sealed class PaymentProcessor(
         }
 
         var payment = result.Value;
-        session.BindPayment(payment.Id);
+        var bindSessionResult = session.BindPayment(payment.Id);
+        
+        if (bindSessionResult.IsFailure)
+            return bindSessionResult.Error;
+        
         await db.SaveChangesAsync(ct);
 
         if (!MatchesOrder(session, payment))
@@ -63,8 +67,7 @@ public sealed class PaymentProcessor(
 
             return new PaymentCreationResult(Status.Pending, payment.ConfirmationUrl);
         }
-
-        // Мгновенную оплату также подтверждаем отдельным запросом.
+        
         var verified = await VerifyAsync(session, ct);
         return verified.Map(status => new PaymentCreationResult(status, status == Status.Completed ? ReturnUrl : null));
     }
@@ -79,10 +82,12 @@ public sealed class PaymentProcessor(
             return Error.Conflict("payment.shop.mismatch", "Сессия не соответствует настройкам магазина");
 
         var result = await provider.GetPaymentAsync(session.YooKassaPaymentId, ct);
+        
         if (result.IsFailure)
             return result.Error;
 
         var payment = result.Value;
+        
         if (!MatchesOrder(session, payment))
             return await ReviewAsync(session, "Данные платежа не совпали с заказом", ct);
 

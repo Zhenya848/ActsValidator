@@ -43,6 +43,7 @@ public sealed class CheckPaymentsService(
                 if (session.Status == PaymentSessionStatus.Created)
                 {
                     var result = await processor.CreateAsync(session, timeout.Token);
+                    
                     if (result.IsFailure)
                         logger.LogError("Ошибка создания платежа {Id}. {Code}: {Message}",
                             id.Value, result.Error.Code, result.Error.Message);
@@ -50,6 +51,7 @@ public sealed class CheckPaymentsService(
                 else if (session.Status == PaymentSessionStatus.Pending)
                 {
                     var result = await processor.VerifyAsync(session, timeout.Token);
+                    
                     if (result.IsFailure)
                         logger.LogError("Ошибка проверки платежа {Id}. {Code}: {Message}",
                             id.Value, result.Error.Code, result.Error.Message);

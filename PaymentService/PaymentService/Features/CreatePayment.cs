@@ -67,10 +67,12 @@ public class CreatePayment
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             var creation = await processor.CreateAsync(session, timeout.Token);
+            
             if (creation.IsFailure)
             {
                 logger.LogError("Не удалось создать платёж для сессии {SessionId}. {Code}: {Message}",
                     session.Id.Value, creation.Error.Code, creation.Error.Message);
+                
                 return creation.Error.ToIResultResponse();
             }
 
